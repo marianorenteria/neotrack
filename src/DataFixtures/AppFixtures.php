@@ -34,6 +34,10 @@ class AppFixtures extends Fixture
         $companyXYZ->setPhone('(987) 654-3210');
         $companyXYZ->setWebsite('https://www.companyxyz.com');
         $manager->persist($companyXYZ);
+
+        $soloBaja = new Company();
+        $soloBaja->setName('Solo Baja');
+        $manager->persist($soloBaja);
         
         // Create admin user associated with Company ABC
         $adminUser = new User();
@@ -70,6 +74,17 @@ class AppFixtures extends Fixture
         $user->setCompany($companyABC); // Link to Company ABC
         $user->setFullName('Mike Wilson'); // Add full name
         $manager->persist($user);
+
+        $soloBajaAdmin = new User();
+        $soloBajaAdmin->setEmail('info@solobaja.mx');
+        $soloBajaAdmin->setRoles(['ROLE_ADMIN']);
+        $soloBajaAdmin->setPassword($this->passwordHasher->hashPassword(
+            $soloBajaAdmin,
+            'admin123'
+        ));
+        $soloBajaAdmin->setCompany($soloBaja);
+        $soloBajaAdmin->setFullName('Solo Baja Administrator');
+        $manager->persist($soloBajaAdmin);
 
         $manager->flush();
     }

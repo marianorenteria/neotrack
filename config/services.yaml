@@ -20,5 +20,13 @@ services:
             - '../src/Entity/'
             - '../src/Kernel.php'
 
+    App\Service\ZohoCRMService:
+        arguments:
+            $clientId: '%env(ZOHO_CLIENT_ID)%'
+            $clientSecret: '%env(ZOHO_CLIENT_SECRET)%'
+            $redirectUri: '%env(ZOHO_REDIRECT_URI)%'
+            $accountsUrl: '%env(ZOHO_ACCOUNTS_URL)%'
+            $scopes: '%env(ZOHO_SCOPES)%'
+
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones

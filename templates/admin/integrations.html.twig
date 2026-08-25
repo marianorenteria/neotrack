@@ -67,7 +67,7 @@
                                     Zoho CRM<span class="badge bg-primary float-end">New</span>
                                 </div>
                                 <div class="card-body text-center py-4">
-                                    <p class="card-text mb-4">Connect your Zoho CRM account to sync contacts and leads.</p>
+                                    <p class="card-text mb-4">Authorize NeoTrack with Zoho to sync contacts and leads without pasting access tokens.</p>
                                     
                                     {% if zohoConnected %}
                                         <div class="d-flex flex-column gap-2 align-items-center">
@@ -81,7 +81,7 @@
                                         </div>
                                     {% else %}
                                         <a href="{{ path('admin_zohocrm_connect') }}" class="btn btn-primary btn-lg d-flex align-items-center justify-content-center mx-auto" style="max-width: 250px;">
-                                            <i class="bi bi-link-45deg me-2"></i> Connect Zoho CRM
+                                            <i class="bi bi-box-arrow-up-right me-2"></i> Authorize Zoho CRM
                                         </a>
                                     {% endif %}
                                 </div>

@@ -19,17 +19,23 @@ class ZohoCRM
     #[ORM\JoinColumn(nullable: false)]
     private ?Company $company = null;
 
-    #[ORM\Column(length: 255)]
+    #[ORM\Column(type: 'text', nullable: true)]
     private ?string $apiToken = null;
 
-    #[ORM\Column(length: 255)]
+    #[ORM\Column(type: 'text', nullable: true)]
     private ?string $refreshToken = null;
 
-    #[ORM\Column(length: 255)]
+    #[ORM\Column(length: 255, nullable: true)]
     private ?string $clientId = null;
 
-    #[ORM\Column(length: 255)]
+    #[ORM\Column(length: 255, nullable: true)]
     private ?string $clientSecret = null;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $apiDomain = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTime $accessTokenExpiresAt = null;
 
     #[ORM\Column]
     private ?bool $isActive = false;
@@ -65,7 +71,7 @@ class ZohoCRM
         return $this->apiToken;
     }
 
-    public function setApiToken(string $apiToken): static
+    public function setApiToken(?string $apiToken): static
     {
         $this->apiToken = $apiToken;
 
@@ -77,7 +83,7 @@ class ZohoCRM
         return $this->refreshToken;
     }
 
-    public function setRefreshToken(string $refreshToken): static
+    public function setRefreshToken(?string $refreshToken): static
     {
         $this->refreshToken = $refreshToken;
 
@@ -89,7 +95,7 @@ class ZohoCRM
         return $this->clientId;
     }
 
-    public function setClientId(string $clientId): static
+    public function setClientId(?string $clientId): static
     {
         $this->clientId = $clientId;
 
@@ -101,9 +107,33 @@ class ZohoCRM
         return $this->clientSecret;
     }
 
-    public function setClientSecret(string $clientSecret): static
+    public function setClientSecret(?string $clientSecret): static
     {
         $this->clientSecret = $clientSecret;
+
+        return $this;
+    }
+
+    public function getApiDomain(): ?string
+    {
+        return $this->apiDomain;
+    }
+
+    public function setApiDomain(?string $apiDomain): static
+    {
+        $this->apiDomain = $apiDomain;
+
+        return $this;
+    }
+
+    public function getAccessTokenExpiresAt(): ?\DateTime
+    {
+        return $this->accessTokenExpiresAt;
+    }
+
+    public function setAccessTokenExpiresAt(?\DateTime $accessTokenExpiresAt): static
+    {
+        $this->accessTokenExpiresAt = $accessTokenExpiresAt;
 
         return $this;
     }

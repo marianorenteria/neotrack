@@ -1,14 +1,14 @@
 <?php
-// src/Controller/IntegrationsController.php
+
 namespace App\Controller;
 
 use App\Entity\ZohoCRM;
-use App\Form\ZohoCRMType;
 use App\Service\ZohoCRMService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
 #[Route('/admin')]
@@ -19,114 +19,128 @@ class IntegrationsController extends AbstractController
     {
         $user = $this->getUser();
         $company = $user->getCompany();
-        
-        // Get status of integrations
-        $zohoConnected = false;
-        $zohoLastSynced = null;
-        
-        if ($company && $company->getZohoCRM()) {
-            $zohoCRM = $company->getZohoCRM();
-            $zohoConnected = $zohoCRM->isIsActive();
-            $zohoLastSynced = $zohoCRM->getLastSynced();
-        }
-        
+        $zohoCRM = $company?->getZohoCRM();
+
         return $this->render('admin/integrations.html.twig', [
             'user' => $user,
-            'zohoConnected' => $zohoConnected,
-            'zohoLastSynced' => $zohoLastSynced
+            'zohoConnected' => $zohoCRM?->isIsActive() ?? false,
+            'zohoLastSynced' => $zohoCRM?->getLastSynced(),
         ]);
     }
-    
+
     #[Route('/zohocrm/connect', name: 'admin_zohocrm_connect')]
-    public function connectZohoCRM(Request $request, EntityManagerInterface $entityManager): Response
+    public function connectZohoCRM(Request $request, ZohoCRMService $zohoCRMService): RedirectResponse
     {
-        $user = $this->getUser();
-        $company = $user->getCompany();
-        
+        $company = $this->getUser()->getCompany();
         if (!$company) {
             $this->addFlash('error', 'You must be associated with a company to connect Zoho CRM.');
+
             return $this->redirectToRoute('admin_integrations');
         }
-        
-        // Check if company already has Zoho CRM configured
-        $zohoCRM = $company->getZohoCRM();
-        if (!$zohoCRM) {
-            $zohoCRM = new ZohoCRM();
-            $zohoCRM->setCompany($company);
+
+        if (!$zohoCRMService->isConfigured()) {
+            $this->addFlash('error', 'Zoho OAuth is not configured yet. Add the Zoho client ID, client secret, and callback URL to the environment.');
+
+            return $this->redirectToRoute('admin_integrations');
         }
-        
-        $form = $this->createForm(ZohoCRMType::class, $zohoCRM);
-        $form->handleRequest($request);
-        
-        if ($form->isSubmitted() && $form->isValid()) {
-            // Set the integration as active
+
+        $state = bin2hex(random_bytes(32));
+        $request->getSession()->set('zoho_oauth_state', [
+            'value' => $state,
+            'company_id' => $company->getId(),
+        ]);
+
+        return $this->redirect($zohoCRMService->authorizationUrl($state));
+    }
+
+    #[Route('/zohocrm/callback', name: 'admin_zohocrm_callback')]
+    public function zohoCallback(Request $request, EntityManagerInterface $entityManager, ZohoCRMService $zohoCRMService): RedirectResponse
+    {
+        $state = $request->getSession()->get('zoho_oauth_state');
+        $request->getSession()->remove('zoho_oauth_state');
+        $company = $this->getUser()->getCompany();
+
+        if ($request->query->has('error')) {
+            $this->addFlash('error', 'Zoho authorization was not completed: ' . $request->query->getString('error'));
+
+            return $this->redirectToRoute('admin_integrations');
+        }
+
+        $receivedState = $request->query->getString('state');
+        if (!is_array($state) || !$company || !isset($state['value'], $state['company_id'])
+            || !hash_equals($state['value'], $receivedState) || $state['company_id'] !== $company->getId()) {
+            $this->addFlash('error', 'The Zoho authorization request could not be verified. Please try connecting again.');
+
+            return $this->redirectToRoute('admin_integrations');
+        }
+
+        $code = $request->query->getString('code');
+        if ('' === $code) {
+            $this->addFlash('error', 'Zoho did not return an authorization code.');
+
+            return $this->redirectToRoute('admin_integrations');
+        }
+
+        try {
+            $zohoCRM = $company->getZohoCRM() ?? (new ZohoCRM())->setCompany($company);
+            $zohoCRMService->exchangeAuthorizationCode($zohoCRM, $code);
             $zohoCRM->setIsActive(true);
-            
+
             $entityManager->persist($zohoCRM);
             $entityManager->flush();
-            
-            $this->addFlash('success', 'Zoho CRM integration has been successfully configured.');
+        } catch (\RuntimeException $exception) {
+            $this->addFlash('error', 'Zoho CRM could not be connected. ' . $exception->getMessage());
+
             return $this->redirectToRoute('admin_integrations');
         }
-        
-        return $this->render('admin/zohocrm/connect.html.twig', [
-            'user' => $user,
-            'form' => $form->createView(),
-        ]);
-    }
-    
-    #[Route('/zohocrm/disconnect', name: 'admin_zohocrm_disconnect')]
-    public function disconnectZohoCRM(EntityManagerInterface $entityManager): Response
-    {
-        $user = $this->getUser();
-        $company = $user->getCompany();
-        
-        if (!$company) {
-            $this->addFlash('error', 'You must be associated with a company to manage integrations.');
-            return $this->redirectToRoute('admin_integrations');
-        }
-        
-        $zohoCRM = $company->getZohoCRM();
-        if ($zohoCRM) {
-            $entityManager->remove($zohoCRM);
-            $entityManager->flush();
-            
-            $this->addFlash('success', 'Zoho CRM integration has been successfully disconnected.');
-        } else {
-            $this->addFlash('error', 'No active Zoho CRM integration found.');
-        }
-        
+
+        $this->addFlash('success', 'Zoho CRM has been connected for ' . $company->getName() . '.');
+
         return $this->redirectToRoute('admin_integrations');
     }
-    
-    #[Route('/zohocrm/sync', name: 'admin_zohocrm_sync')]
-    public function syncZohoCRM(EntityManagerInterface $entityManager, ZohoCRMService $zohoCRMService): Response
+
+    #[Route('/zohocrm/disconnect', name: 'admin_zohocrm_disconnect')]
+    public function disconnectZohoCRM(EntityManagerInterface $entityManager): RedirectResponse
     {
-        $user = $this->getUser();
-        $company = $user->getCompany();
-        
+        $company = $this->getUser()->getCompany();
         if (!$company) {
-            $this->addFlash('error', 'You must be associated with a company to sync Zoho CRM data.');
+            $this->addFlash('error', 'You must be associated with a company to manage integrations.');
+
             return $this->redirectToRoute('admin_integrations');
         }
-        
-        $zohoCRM = $company->getZohoCRM();
+
+        if ($zohoCRM = $company->getZohoCRM()) {
+            $entityManager->remove($zohoCRM);
+            $entityManager->flush();
+            $this->addFlash('success', 'Zoho CRM has been disconnected.');
+        } else {
+            $this->addFlash('error', 'No active Zoho CRM integration found.');
+        }
+
+        return $this->redirectToRoute('admin_integrations');
+    }
+
+    #[Route('/zohocrm/sync', name: 'admin_zohocrm_sync')]
+    public function syncZohoCRM(ZohoCRMService $zohoCRMService): RedirectResponse
+    {
+        $company = $this->getUser()->getCompany();
+        $zohoCRM = $company?->getZohoCRM();
+
         if (!$zohoCRM || !$zohoCRM->isIsActive()) {
             $this->addFlash('error', 'No active Zoho CRM integration found.');
+
             return $this->redirectToRoute('admin_integrations');
         }
-        
-        // Sync contacts
+
         $contacts = $zohoCRMService->getContacts($zohoCRM);
         $leads = $zohoCRMService->getLeads($zohoCRM);
-        
-        if (empty($contacts) && empty($leads)) {
-            $this->addFlash('error', 'Failed to sync data from Zoho CRM. Please check your integration credentials.');
+
+        if ([] === $contacts && [] === $leads) {
+            $this->addFlash('error', 'Failed to sync data from Zoho CRM. Reconnect the integration if its authorization has expired.');
         } else {
-            $totalRecords = count($contacts) + count($leads);
-            $this->addFlash('success', "Successfully synced $totalRecords records from Zoho CRM.");
+            $this->addFlash('success', sprintf('Successfully synced %d records from Zoho CRM.', count($contacts) + count($leads)));
         }
-        
+
         return $this->redirectToRoute('admin_integrations');
     }
 }
