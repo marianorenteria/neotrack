@@ -2,7 +2,10 @@
 
 namespace App\Controller;
 
+use App\Entity\Company;
 use App\Entity\ZohoCRM;
+use App\Security\CompanyVoter;
+use App\Service\TenantCompanyResolver;
 use App\Service\ZohoCRMService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -14,15 +17,23 @@ use Symfony\Component\Routing\Annotation\Route;
 #[Route('/admin')]
 class IntegrationsController extends AbstractController
 {
+    public function __construct(private TenantCompanyResolver $tenantCompanies)
+    {
+    }
+
     #[Route('/integrations', name: 'admin_integrations')]
     public function index(): Response
     {
         $user = $this->getUser();
-        $company = $user->getCompany();
+        $company = $this->tenantCompanies->currentCompany();
+        if ($company instanceof Company) {
+            $this->denyAccessUnlessGranted(CompanyVoter::VIEW, $company);
+        }
         $zohoCRM = $company?->getZohoCRM();
 
         return $this->render('admin/integrations.html.twig', [
             'user' => $user,
+            'company' => $company,
             'zohoConnected' => $zohoCRM?->isIsActive() ?? false,
             'zohoLastSynced' => $zohoCRM?->getLastSynced(),
         ]);
@@ -31,11 +42,9 @@ class IntegrationsController extends AbstractController
     #[Route('/zohocrm/connect', name: 'admin_zohocrm_connect')]
     public function connectZohoCRM(Request $request, ZohoCRMService $zohoCRMService): RedirectResponse
     {
-        $company = $this->getUser()->getCompany();
-        if (!$company) {
-            $this->addFlash('error', 'You must be associated with a company to connect Zoho CRM.');
-
-            return $this->redirectToRoute('admin_integrations');
+        $company = $this->requireCompany();
+        if ($company instanceof RedirectResponse) {
+            return $company;
         }
 
         if (!$zohoCRMService->isConfigured()) {
@@ -58,7 +67,6 @@ class IntegrationsController extends AbstractController
     {
         $state = $request->getSession()->get('zoho_oauth_state');
         $request->getSession()->remove('zoho_oauth_state');
-        $company = $this->getUser()->getCompany();
 
         if ($request->query->has('error')) {
             $this->addFlash('error', 'Zoho authorization was not completed: ' . $request->query->getString('error'));
@@ -66,8 +74,13 @@ class IntegrationsController extends AbstractController
             return $this->redirectToRoute('admin_integrations');
         }
 
+        $company = $this->requireCompany();
+        if ($company instanceof RedirectResponse) {
+            return $company;
+        }
+
         $receivedState = $request->query->getString('state');
-        if (!is_array($state) || !$company || !isset($state['value'], $state['company_id'])
+        if (!is_array($state) || !isset($state['value'], $state['company_id'])
             || !hash_equals($state['value'], $receivedState) || $state['company_id'] !== $company->getId()) {
             $this->addFlash('error', 'The Zoho authorization request could not be verified. Please try connecting again.');
 
@@ -102,11 +115,9 @@ class IntegrationsController extends AbstractController
     #[Route('/zohocrm/disconnect', name: 'admin_zohocrm_disconnect')]
     public function disconnectZohoCRM(EntityManagerInterface $entityManager): RedirectResponse
     {
-        $company = $this->getUser()->getCompany();
-        if (!$company) {
-            $this->addFlash('error', 'You must be associated with a company to manage integrations.');
-
-            return $this->redirectToRoute('admin_integrations');
+        $company = $this->requireCompany();
+        if ($company instanceof RedirectResponse) {
+            return $company;
         }
 
         if ($zohoCRM = $company->getZohoCRM()) {
@@ -123,7 +134,10 @@ class IntegrationsController extends AbstractController
     #[Route('/zohocrm/sync', name: 'admin_zohocrm_sync')]
     public function syncZohoCRM(ZohoCRMService $zohoCRMService): RedirectResponse
     {
-        $company = $this->getUser()->getCompany();
+        $company = $this->requireCompany();
+        if ($company instanceof RedirectResponse) {
+            return $company;
+        }
         $zohoCRM = $company?->getZohoCRM();
 
         if (!$zohoCRM || !$zohoCRM->isIsActive()) {
@@ -142,5 +156,19 @@ class IntegrationsController extends AbstractController
         }
 
         return $this->redirectToRoute('admin_integrations');
+    }
+
+    private function requireCompany(): Company|RedirectResponse
+    {
+        $company = $this->tenantCompanies->currentCompany();
+        if (!$company instanceof Company) {
+            $this->addFlash('error', 'You must be associated with a company to manage integrations.');
+
+            return $this->redirectToRoute('admin_integrations');
+        }
+
+        $this->denyAccessUnlessGranted(CompanyVoter::VIEW, $company);
+
+        return $company;
     }
 }

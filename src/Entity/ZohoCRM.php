@@ -3,12 +3,12 @@
 namespace App\Entity;
 
 use App\Repository\ZohoCRMRepository;
+use App\Tenant\TenantAwareInterface;
 use Doctrine\ORM\Mapping as ORM;
-use DateTime;
 
 #[ORM\Entity(repositoryClass: ZohoCRMRepository::class)]
 #[ORM\HasLifecycleCallbacks]
-class ZohoCRM
+class ZohoCRM implements TenantAwareInterface
 {
     #[ORM\Id]
     #[ORM\GeneratedValue]

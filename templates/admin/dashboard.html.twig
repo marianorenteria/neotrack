@@ -15,9 +15,18 @@
                 </div>
             </div>
             <hr>
-            {% if user.company %}
+            {% if company %}
                 <div class="text-muted small">
-                    Company: <strong>{{ user.company.name }}</strong>
+                    Company: <strong>{{ company.name }}</strong>
+                </div>
+            {% endif %}
+            {% if is_granted('ROLE_ADMIN') %}
+                <div class="text-muted small mt-1">
+                    {% if tenantBypass %}
+                        Tenant filter is off. Agency records from every company are visible.
+                    {% else %}
+                        Tenant filter is on for <strong>{{ company ? company.name : 'the selected agency' }}</strong>.
+                    {% endif %}
                 </div>
             {% endif %}
         </div>
@@ -34,6 +43,15 @@
                 </a>
                 <a href="{{ path('admin_integrations') }}" class="list-group-item list-group-item-action">
                     Integrations
+                </a>
+                <a href="{{ path('admin_companies_index') }}" class="list-group-item list-group-item-action">
+                    Agencies
+                </a>
+                <a href="{{ path('admin_lead_finder_index') }}" class="list-group-item list-group-item-action">
+                    Lead finder
+                </a>
+                <a href="{{ path('admin_secrets_index') }}" class="list-group-item list-group-item-action">
+                    Secrets
                 </a>
             </div>
         </div>
@@ -70,6 +88,41 @@
                         </div>
                     </div>
                     
+                    {% for label, messages in app.flashes %}
+                        {% for message in messages %}
+                            <div class="alert alert-{{ label == 'error' ? 'danger' : 'success' }}">{{ message }}</div>
+                        {% endfor %}
+                    {% endfor %}
+
+                    {% if is_granted('ROLE_ADMIN') %}
+                        <h5 class="mt-4">Switch agency</h5>
+                        <p class="text-muted">Platform admins can bypass the tenant filter or work inside one agency. Switching limits lead-finder settings, secrets, users, and Zoho records to that company.</p>
+                        {% if companies is empty %}
+                            <p>No agencies yet. Run <code>php bin/console app:agency:create-solo-baja</code>.</p>
+                        {% else %}
+                            <form method="post" action="{{ path('admin_tenant_switch') }}" class="row g-2 align-items-end">
+                                <input type="hidden" name="_token" value="{{ csrf_token('switch_company') }}">
+                                <div class="col-md-6">
+                                    <label for="company_id" class="form-label">Agency</label>
+                                    <select name="company_id" id="company_id" class="form-select">
+                                        {% for agency in companies %}
+                                            <option value="{{ agency.id }}" {{ activeCompanyId == agency.id ? 'selected' }}>{{ agency.name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-auto">
+                                    <button type="submit" class="btn btn-primary">Switch company</button>
+                                </div>
+                            </form>
+                            {% if not tenantBypass %}
+                                <form method="post" action="{{ path('admin_tenant_clear') }}" class="mt-2">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('switch_company') }}">
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm">View all companies</button>
+                                </form>
+                            {% endif %}
+                        {% endif %}
+                    {% endif %}
+
                     <h5 class="mt-4">Recent Activity</h5>
                     <p>No recent activity to display.</p>
                 </div>
