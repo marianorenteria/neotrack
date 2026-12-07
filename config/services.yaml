@@ -19,6 +19,8 @@ services:
             - '../src/DependencyInjection/'
             - '../src/Entity/'
             - '../src/Kernel.php'
+            - '../src/Security/EncryptedSecret.php'
+            - '../src/Doctrine/Filter/'
 
     App\Service\ZohoCRMService:
         arguments:
@@ -27,6 +29,22 @@ services:
             $redirectUri: '%env(ZOHO_REDIRECT_URI)%'
             $accountsUrl: '%env(ZOHO_ACCOUNTS_URL)%'
             $scopes: '%env(ZOHO_SCOPES)%'
+
+    App\Security\SecretEncryptor:
+        arguments:
+            $keyMaterial: '%env(default::NEOTRACK_ENCRYPTION_KEY)%'
+
+    # Keys must stay in sync with App\Security\SecretCatalog::names().
+    App\Service\SecretResolver:
+        public: true
+        arguments:
+            $platformSecrets:
+                OPENAI_API_KEY: '%env(default::OPENAI_API_KEY)%'
+                SERPAPI_API_KEY: '%env(default::SERPAPI_API_KEY)%'
+                OPENROUTER_API_KEY: '%env(default::OPENROUTER_API_KEY)%'
+                EXA_API_KEY: '%env(default::EXA_API_KEY)%'
+                RESEND_API_KEY: '%env(default::RESEND_API_KEY)%'
+                APOLLO_API_KEY: '%env(default::APOLLO_API_KEY)%'
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones

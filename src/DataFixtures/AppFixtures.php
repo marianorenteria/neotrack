@@ -3,7 +3,9 @@
 namespace App\DataFixtures;
 
 use App\Entity\Company;
+use App\Entity\CompanyLeadFinderSettings;
 use App\Entity\User;
+use App\LeadFinder\LeadFinderLeadType;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Persistence\ObjectManager;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -86,6 +88,27 @@ class AppFixtures extends Fixture
         $soloBajaAdmin->setFullName('Solo Baja Administrator');
         $manager->persist($soloBajaAdmin);
 
+        $manager->persist($this->leadFinderSettings($companyABC, []));
+        $manager->persist($this->leadFinderSettings($companyXYZ, []));
+        $manager->persist($this->leadFinderSettings($soloBaja, [LeadFinderLeadType::Both->value], [
+            'San Diego County, California',
+            'Orange County, California',
+        ]));
+
         $manager->flush();
+    }
+
+    /**
+     * @param list<string> $leadTypes
+     * @param list<string> $markets
+     */
+    private function leadFinderSettings(Company $company, array $leadTypes, array $markets = []): CompanyLeadFinderSettings
+    {
+        return (new CompanyLeadFinderSettings())
+            ->setCompany($company)
+            ->setEnabled(false)
+            ->setLeadTypes($leadTypes)
+            ->setMarkets($markets)
+            ->setZones([]);
     }
 }
